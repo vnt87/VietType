@@ -63,6 +63,15 @@ jobs:
           path: VietTypeSetup/bin/
           name: VietType
 
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            VietTypeSetup/bin/Release/en-us/VietTypeSetup.msi
+            VietTypeSetup/bin/Release/en-us/VietTypeSetup64.msi
+            VietTypeSetup/bin/Release/en-us/VietTypeSetupARM64.msi
+
     outputs:
       subject-name: VietType
       subject-digest: sha256:${{ steps.upload.outputs.artifact-digest }}
