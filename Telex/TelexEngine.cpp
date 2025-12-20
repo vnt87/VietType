@@ -140,11 +140,12 @@ void TelexEngine::InvalidateAndPopBack(wchar_t c) {
     _state = TelexStates::Invalid;
 }
 
-std::optional<std::pair<std::wstring_view, VInfo>> TelexEngine::FindTable() const {
-    if (_c1 == L"q") {
+    } else if (_c1 == L"q") {
         return valid_v_q.find_opt(_v);
     } else if (_c1 == L"gi") {
         return valid_v_gi.find_opt(_v);
+    } else if (_c1 == L"\x111" && _v.empty()) {
+        return std::pair<std::wstring_view, VInfo>(L"", {0, C2Mode::Either});
     } else {
         if (_c2.empty() && !_config.oa_uy_tone1) {
             auto it = valid_v_oa_uy.find(_v);
@@ -418,7 +419,7 @@ TelexStates TelexEngine::PushChar(wchar_t corig) {
             InvalidateAndPopBack(c);
         }
 
-    } else if ((_c1 == L"gi" || !_v.empty()) && _c2.empty() && IS(cat, CharTypes::ConsoC2)) {
+    } else if ((_c1 == L"gi" || _c1 == L"\x111" || !_v.empty()) && _c2.empty() && IS(cat, CharTypes::ConsoC2)) {
         // word-ending consonants (cnpt)
         bool success = true;
         // special teencode exception
@@ -662,7 +663,7 @@ TelexStates TelexEngine::Commit() {
         assert(CheckInvariants());
         return _state;
     }
-    if (c2_it->second && !(_t == Tones::S || _t == Tones::J)) {
+    if (c2_it->second && !(_t == Tones::S || _t == Tones::J) && _c1 != L"\x111") {
         _state = TelexStates::CommittedInvalid;
         assert(CheckInvariants());
         return _state;

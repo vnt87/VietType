@@ -210,6 +210,10 @@ public:
         TestValidWord(L"\x111\xe1", L"ddas");
     }
 
+    TEST_METHOD (TestTelexTypingDdc) {
+        TestValidWord(L"\x111\x63", L"ddc");
+    }
+
     TEST_METHOD (TestTelexTypingNhuwonxg) {
         TestValidWord(L"nh\x1b0\x1ee1ng", L"nhuwonxg");
     }

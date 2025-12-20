@@ -1,7 +1,7 @@
 # VietType—Bộ gõ tiếng Việt nguồn mở
 
 ## VietType là gì?
-VietType là bộ gõ tiếng Việt nguồn mở dành cho Windows 10.
+VietType là bộ gõ tiếng Việt nguồn mở dành cho Windows 10. Được phát triển bởi Đinh Ngọc Tú - Đây là bản fork của [repo gốc](https://github.com/dinhngtu/VietType/) với 1 vài chỉnh sửa nhỏ để sửa 1 số lỗi được coi là tính năng ở bản gốc.
 
 ![viettype](/viettype.png)
 
@@ -63,3 +63,22 @@ Tóm tắt Giấy phép Công cộng GNU (tham khảo tập tin LICENSE đi kèm
     - Bạn phải cung cấp mã nguồn của VietType và các thay đổi (nếu có);
     - Bất cứ thay đổi nào lên VietType phải sử dụng cùng một giấy phép với VietType (GNU GPL).
   - VietType không cung cấp bất cứ bảo hành hay bảo đảm nào. Bạn tự chấp nhận mọi rủi ro và trách nhiệm khi sử dụng VietType.
+
+## Tech Stack
+- **Core Engine**: C++ (Visual Studio 2022, v143 toolset), ATL.
+- **Input Method Framework**: Microsoft TSF (Text Services Framework).
+- **Settings Application**: C# .NET Framework 4.7.2, WPF.
+- **Installer**: WiX Toolset.
+- **Unit Testing**: C++ Unit Tests.
+
+## Folder Structure
+- `VietTypeATL`: Core TSF input method engine (C++/ATL).
+- `VietTypeConfig2`: Settings application (C#/WPF).
+- `VietTypeSetup`: WiX installer project.
+- `Telex`: Telex input method logic library.
+- `TfDumper`: Utility for dumping TSF info.
+- `VietTypeUnitTests`: Unit tests.
+
+## Changelog
+- **v1.11.2**:
+  - Sửa lỗi gõ "đc" thành "ddc" thay vì "đc".
