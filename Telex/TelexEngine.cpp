@@ -140,7 +140,8 @@ void TelexEngine::InvalidateAndPopBack(wchar_t c) {
     _state = TelexStates::Invalid;
 }
 
-    } else if (_c1 == L"q") {
+std::optional<std::pair<std::wstring_view, VInfo>> TelexEngine::FindTable() const {
+    if (_c1 == L"q") {
         return valid_v_q.find_opt(_v);
     } else if (_c1 == L"gi") {
         return valid_v_gi.find_opt(_v);
