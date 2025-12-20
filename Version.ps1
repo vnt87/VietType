@@ -21,4 +21,16 @@ if ($Env:GITHUB_ACTIONS -eq "true") {
             $productVersion[3] = [int]$Matches[4]
         }
     }
+} else {
+    # Local build: auto-increment revision using a local counter file
+    $localVersionFile = "$PSScriptRoot\.local_version"
+    $localRev = 0
+    if (Test-Path $localVersionFile) {
+        $localRev = [int](Get-Content $localVersionFile)
+    }
+    $localRev++
+    Set-Content $localVersionFile $localRev
+    
+    $fileVersion[3] = $localRev
+    $productVersion[3] = $localRev
 }

@@ -82,3 +82,10 @@ Tóm tắt Giấy phép Công cộng GNU (tham khảo tập tin LICENSE đi kèm
 ## Changelog
 - **v1.11.2**:
   - Sửa lỗi gõ "đc" thành "ddc" thay vì "đc".
+  - **Chi tiết kỹ thuật**:
+    - **Logic xử lý Telex (`TelexEngine.cpp`)**:
+      - **Cho phép gõ 'c' sau 'đ'**: Cập nhật hàm `PushChar` để chấp nhận phụ âm cuối (như 'c') khi phụ âm đầu là 'đ' (`\x111`), ngay cả khi không có nguyên âm.
+      - **Xử lý nguyên âm rỗng với 'đ'**: Cập nhật hàm `FindTable` để trả về kết quả hợp lệ khi phụ âm đầu là 'đ' và nguyên âm rỗng, đảm bảo các kiểm tra vị trí dấu hoạt động đúng.
+      - **Nới lỏng ràng buộc dấu**: Cập nhật hàm `Commit` để bỏ qua kiểm tra dấu nghiêm ngặt cho phụ âm cuối nếu phụ âm đầu là 'đ'.
+    - **Unit Tests (`TestTelex.cpp`)**:
+      - Đã thêm test case mới `TestTelexTypingDdc` để xác minh rằng gõ chuỗi "ddc" sẽ cho ra kết quả "đc".
