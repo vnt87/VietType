@@ -63,7 +63,7 @@ Tôi thiết kế VietType để đáp ứng nhu cầu gõ tiếng Việt tối 
   - Mỗi nền tảng bộ gõ đều có ưu và nhược điểm riêng. VietType chỉ đơn giản cho người dùng thêm một lựa chọn.
 
 ## Changelog
-- **v1.99.5**:
+- **v1.99.6**:
   - Hợp nhất các thay đổi mới từ repo gốc (tương đương 2.0 Beta 4): làm lại xử lý focus/trạng thái và KeyEventSink, sửa lỗi rò rỉ engine, xuất `GetVersionInfo` và `PK_Toggle`, chuyển bộ test sang Catch2, cập nhật toolset v145 và WiX v7.
   - Giữ bản sửa lỗi gõ "ddc" thành "đc".
   - Workflow: tự động tạo release khi push tag `v*` (thêm quyền `contents: write`).

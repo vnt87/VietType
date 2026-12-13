@@ -81,14 +81,3 @@ jobs:
     outputs:
       subject-name: VietType
       subject-digest: sha256:${{ steps.upload.outputs.artifact-digest }}
-
-  attest:
-    if: ${{ github.event_name == 'workflow_dispatch' }}
-    needs: [build]
-    uses: dinhngtu/github-workflows/.github/workflows/attest.yml@f10ce70ad81acc4b9196bbda4617e799ffec1892
-    permissions:
-      id-token: write
-      attestations: write
-    with:
-      subject-name: ${{ needs.build.outputs.subject-name }}
-      subject-digest: ${{ needs.build.outputs.subject-digest }}
