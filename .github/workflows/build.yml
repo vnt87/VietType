@@ -74,9 +74,9 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            VietTypeSetup/bin/Release/en-us/VietTypeSetup.msi
-            VietTypeSetup/bin/Release/en-us/VietTypeSetup64.msi
-            VietTypeSetup/bin/Release/en-us/VietTypeSetupARM64.msi
+            VietTypeSetup/bin/x86/Release/VietTypeSetupx86.msi
+            VietTypeSetup/bin/x64/Release/VietTypeSetupx64.msi
+            VietTypeSetup/bin/ARM64/Release/VietTypeSetupARM64.msi
 
     outputs:
       subject-name: VietType
