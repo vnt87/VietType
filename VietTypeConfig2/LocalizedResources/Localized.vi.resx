@@ -123,8 +123,8 @@
   <data name="MainWindow_CheckBox_Autocorrect_Content" xml:space="preserve">
     <value>Tự động sửa từ (_A)</value>
   </data>
-  <data name="MainWindow_CheckBox_BackconvertOnBackspace_Content" xml:space="preserve">
-    <value>Chuyển ngược từ khi Backspace (_R)</value>
+  <data name="MainWindow_Label_Backconvert_Content" xml:space="preserve">
+    <value>Chế độ chuyển ngược từ (_R)</value>
   </data>
   <data name="MainWindow_CheckBox_BackspaceInvalid_Content" xml:space="preserve">
     <value>Giữ trạng thái sai khi xóa từ sai (_I)</value>
@@ -190,5 +190,8 @@ VietType là phần mềm tự do, bạn có thể cung cấp lại và/hoặc c
   </data>
   <data name="MainWindow_GroupBox_ControlSettings_Header" xml:space="preserve">
     <value>Cài đặt giao diện</value>
+  </data>
+  <data name="MainWindow_CheckBox_AllowAbbreviations_Content" xml:space="preserve">
+    <value>Viết tắt chữ "đ" ("đc", "QĐ", "SĐT") (_V)</value>
   </data>
 </root>

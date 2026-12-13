@@ -8,7 +8,7 @@
 namespace VietType {
 
 template <typename... Args>
-class EditSession : public CComObjectRootEx<CComSingleThreadModel>, public ITfEditSession {
+class ATL_NO_VTABLE EditSession : public CComObjectRootEx<CComSingleThreadModel>, public ITfEditSession {
 public:
     using callback_type = HRESULT (*)(TfEditCookie ec, Args... args);
 
@@ -35,10 +35,11 @@ public:
         _args = std::make_tuple(args...);
         return S_OK;
     }
-
-    // dummy method
     HRESULT Uninitialize() {
         return S_OK;
+    }
+    void FinalRelease() {
+        Uninitialize();
     }
 
 private:

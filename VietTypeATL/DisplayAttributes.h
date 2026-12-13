@@ -7,7 +7,8 @@
 
 namespace VietType {
 
-class DisplayAttributeInfo : public CComObjectRootEx<CComSingleThreadModel>, public ITfDisplayAttributeInfo {
+class ATL_NO_VTABLE DisplayAttributeInfo : public CComObjectRootEx<CComSingleThreadModel>,
+                                           public ITfDisplayAttributeInfo {
 public:
     DisplayAttributeInfo() = default;
     DisplayAttributeInfo(const DisplayAttributeInfo&) = delete;
@@ -31,6 +32,8 @@ public:
 
 public:
     HRESULT Initialize(_In_ const GUID& guid, _In_z_ const wchar_t* description, _In_ const TF_DISPLAYATTRIBUTE& attr);
+    void Uninitialize() {
+    }
 
 private:
     GUID _guid = {0};

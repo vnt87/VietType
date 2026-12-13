@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (c) 2018 Dinh Ngoc Tu
 // SPDX-License-Identifier: GPL-3.0-only
 
+#include "stdafx.h"
 #include "Common.h"
 #include <Windows.h>
 #include <AccCtrl.h>
@@ -8,6 +9,27 @@
 
 static constexpr DWORD ILOT_UNINSTALL = 0x00000001;
 using InstallLayoutOrTip_t = BOOL(CALLBACK*)(_In_ LPCWSTR psz, DWORD dwFlags);
+using SetDefaultLayoutOrTip_t = BOOL(CALLBACK*)(_In_ LPCWSTR psz, _In_ DWORD dwFlags);
+
+#pragma warning(push)
+#pragma warning(disable : 4200)
+struct VIETTYPE_INFORMATION {
+    UINT MaxVersion;
+    // Version described by **this structure**
+    UINT Version;
+
+    struct {
+        DWORD DefaultPkToggle;
+        LANGID LangId;
+    } V1;
+
+    CHAR End[0];
+};
+#pragma warning(pop)
+
+constexpr UINT InformationVersionMax = 1;
+constexpr DWORD InformationSizeV0 = offsetof(VIETTYPE_INFORMATION, V1);
+constexpr DWORD InformationSizeV1 = offsetof(VIETTYPE_INFORMATION, End);
 
 static const std::array<const GUID*, 6> SupportedCategories = {
     &GUID_TFCAT_TIP_KEYBOARD,
@@ -229,6 +251,7 @@ static HRESULT InstallTip(bool install) {
     HRESULT hr;
     HMODULE inputDll = NULL;
     InstallLayoutOrTip_t ilot = NULL;
+    SetDefaultLayoutOrTip_t sdlot = NULL;
 
     auto tipString = GetTipString();
     if (tipString.empty()) {
@@ -236,7 +259,7 @@ static HRESULT InstallTip(bool install) {
         goto out;
     }
 
-    inputDll = LoadLibraryW(L"input.dll");
+    inputDll = LoadLibraryExW(L"input.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
     if (!inputDll) {
         hr = HRESULT_FROM_WIN32(GetLastError());
         goto out;
@@ -248,7 +271,22 @@ static HRESULT InstallTip(bool install) {
         goto out_module;
     }
 
-    hr = ilot(tipString.c_str(), install ? 0 : ILOT_UNINSTALL) ? S_OK : E_FAIL;
+    sdlot = reinterpret_cast<SetDefaultLayoutOrTip_t>(GetProcAddress(inputDll, "SetDefaultLayoutOrTip"));
+    if (!sdlot) {
+        hr = HRESULT_FROM_WIN32(GetLastError());
+        goto out_module;
+    }
+
+    if (!ilot(tipString.c_str(), install ? 0 : ILOT_UNINSTALL)) {
+        hr = E_FAIL;
+        goto out_module;
+    }
+
+    if (install && !sdlot(tipString.c_str(), 0)) {
+        DPRINT(L"SetDefaultLayoutOrTip failed");
+    }
+
+    return S_OK;
 
 out_module:
     FreeLibrary(inputDll);
@@ -260,7 +298,7 @@ extern "C" HRESULT __cdecl ActivateProfiles() {
     HRESULT hr;
     LSTATUS err;
 
-    {
+    if (PRIMARYLANGID(VietType::Globals::TextServiceLangId) == LANG_VIETNAMESE) {
         CRegKey key;
         err = key.Create(HKEY_CURRENT_USER, L"Keyboard Layout\\Substitutes", nullptr, 0, KEY_SET_VALUE);
         WINERROR_CHECK_RETURN_HRESULT(err, L"key.Create(Keyboard Layout\\Substitutes) failed");
@@ -297,7 +335,7 @@ extern "C" HRESULT __cdecl DeactivateProfiles() {
     hr = InstallTip(false);
     HRESULT_CHECK_RETURN(hr, L"InstallTip failed");
 
-    {
+    if (PRIMARYLANGID(VietType::Globals::TextServiceLangId) == LANG_VIETNAMESE) {
         CRegKey key;
         err = key.Create(HKEY_CURRENT_USER, L"Keyboard Layout\\Substitutes", nullptr, 0, KEY_SET_VALUE);
         WINERROR_CHECK_RETURN_HRESULT(err, L"key.Create(Keyboard Layout\\Substitutes) failed");
@@ -325,4 +363,26 @@ extern "C" HRESULT __cdecl IsProfileActivated() {
     HRESULT_CHECK_RETURN(hr, L"profileMgr->GetProfile failed");
 
     return (profile.dwFlags & TF_IPP_FLAG_ENABLED) ? S_OK : S_FALSE;
+}
+
+extern "C" HRESULT __cdecl GetVersionInfo(
+    _Out_writes_bytes_(informationSize) VIETTYPE_INFORMATION* information, _In_ DWORD informationSize) {
+    if (!information) {
+        return S_OK;
+    }
+
+    if (informationSize < InformationSizeV0) {
+        return E_INVALIDARG;
+    }
+
+    information->MaxVersion = InformationVersionMax;
+    information->Version = 0;
+
+    if (informationSize >= InformationSizeV1) {
+        information->Version = 1;
+        information->V1.DefaultPkToggle = VietType::Globals::PkToDword(VietType::Globals::PK_Toggle);
+        information->V1.LangId = VietType::Globals::TextServiceLangId;
+    }
+
+    return S_OK;
 }

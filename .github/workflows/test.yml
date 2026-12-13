@@ -5,17 +5,20 @@ on:
     branches:
       - master
     paths-ignore:
-      - 'VietTypeConfig2/**'
-      - 'VietTypeATL/**'
-      - 'VietTypeSetup/**'
+      - "VietTypeConfig2/**"
+      - "VietTypeATL/**"
+      - "VietTypeSetup/**"
       # unconditional
-      - 'TfDumper/**'
-      - 'WordLister/**'
-      - 'data/**'
-      - 'docs/**'
+      - "TfDumper/**"
+      - "WordLister/**"
+      - "data/**"
+      - "docs/**"
   pull_request:
     branches:
       - master
+  workflow_dispatch:
+
+permissions: {}
 
 env:
   SOLUTION_FILE_PATH: .
@@ -34,20 +37,17 @@ jobs:
           #- ARM64EC
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
 
       - name: Add MSBuild to PATH
-        uses: microsoft/setup-msbuild@v2
-
-      - name: Setup VSTest.console.exe
-        shell: powershell
-        run: |
-          $ErrorActionPreference = "Stop"
-          $vs = & "${Env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe" -latest -property installationPath
-          Add-Content $Env:GITHUB_PATH "$vs/Common7/IDE/Extensions/TestPlatform"
+        uses: microsoft/setup-msbuild@30375c66a4eea26614e0d39710365f22f8b0af57 # v3
 
       - name: Build unit tests
         run: msbuild.exe -m -target:VietTypeUnitTests:Rebuild -p:Configuration=${{matrix.configuration}} -p:Platform=${{matrix.platform}} .
 
       - name: Run tests
-        run: ${{matrix.platform == 'ARM64EC' && 'vstest.console.arm64.exe' || 'vstest.console.exe'}} ${{matrix.platform}}/${{matrix.configuration}}/VietTypeUnitTests.dll
+        run: |
+          cd VietTypeUnitTests
+          ../${{matrix.platform}}/${{matrix.configuration}}/VietTypeUnitTests.exe

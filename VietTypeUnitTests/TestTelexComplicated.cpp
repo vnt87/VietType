@@ -1,112 +1,70 @@
 // SPDX-FileCopyrightText: Copyright (c) 2018 Dinh Ngoc Tu
 // SPDX-License-Identifier: GPL-3.0-only
 
-#include "stdafx.h"
 #include "Util.h"
 
-using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 using namespace VietType::Telex;
 
 namespace VietType {
 namespace UnitTests {
 
-TEST_CLASS (TestTelexComplicated) {
-    const TelexConfig config{.typing_style = TypingStyles::TelexComplicated};
+TEST_CASE("TestTelexComplicated", "[telex][complicated]") {
+    TelexConfig config{
+        .typing_style = TypingStyles::TelexComplicated,
+        .oa_uy_tone1 = GENERATE(true, false),
+        .accept_separate_dd = GENERATE(true, false),
+        .backspaced_word_stays_invalid = GENERATE(true, false),
+        .autocorrect = GENERATE(true, false),
+        .optimize_multilang = static_cast<unsigned long>(GENERATE(0, 1, 2, 3)),
+        .allow_abbreviations = GENERATE(true, false),
+    };
 
-    void TestValidWord(const wchar_t* expected, const wchar_t* input) const {
-        MultiConfigTester(config).Invoke([=](auto& e) { VietType::UnitTests::TestValidWord(e, expected, input); });
-    }
+    auto engine = std::unique_ptr<ITelexEngine>(TelexNew(config));
 
-    void TestInvalidWord(const wchar_t* expected, const wchar_t* input) const {
-        MultiConfigTester(config).Invoke([=](auto& e) { VietType::UnitTests::TestInvalidWord(e, expected, input); });
-    }
+    auto TestValidWord = [&](const wchar_t* expected, const wchar_t* input) {
+        UnitTests::TestValidWord(*engine, expected, input);
+    };
 
-    void TestPeekWord(const wchar_t* expected, const wchar_t* input, TelexStates state = TelexStates::TxError) const {
-        MultiConfigTester(config).Invoke([=](auto& e) {
-            VietType::UnitTests::TestPeekWord(e, expected, input);
-            if (state != TelexStates::TxError) {
-                AssertTelexStatesEqual(state, e.GetState());
-            }
-        });
-    }
+    auto TestInvalidWord = [&](const wchar_t* expected, const wchar_t* input) {
+        UnitTests::TestInvalidWord(*engine, expected, input);
+    };
 
-public:
-    TEST_METHOD (TestTelexComplicatedUW_ng) {
+    auto TestPeekWord = [&](const wchar_t* expected, const wchar_t* input, TelexStates state = TelexStates::TxError) {
+        UnitTests::TestPeekWord(*engine, expected, input);
+        if (state != TelexStates::TxError) {
+            AssertTelexStatesEqual(state, engine->GetState());
+        }
+    };
+
+    SECTION("w") {
         TestValidWord(L"\x1b0ng", L"]ng");
-    }
-
-    TEST_METHOD (TestTelexComplicatedUWUW_ng) {
         TestInvalidWord(L"]ng", L"]]ng");
-    }
-
-    TEST_METHOD (TestTelexComplicatedUW_ngs) {
         TestValidWord(L"\x1ee9ng", L"]ngs");
-    }
-
-    TEST_METHOD (TestTelexComplicatedH_UW_ng) {
         TestValidWord(L"h\x1b0ng", L"h]ng");
-    }
-
-    TEST_METHOD (TestTelexComplicatedH_UW_ngs) {
         TestValidWord(L"h\x1ee9ng", L"h]ngs");
-    }
-
-    TEST_METHOD (TestTelexComplicatedOW_m) {
         TestValidWord(L"\x1a1m", L"[m");
-    }
-
-    TEST_METHOD (TestTelexComplicatedOWOW_m) {
         TestInvalidWord(L"[m", L"[[m");
-    }
-
-    TEST_METHOD (TestTelexComplicatedOW_ms) {
         TestValidWord(L"\x1edbm", L"[ms");
-    }
-
-    TEST_METHOD (TestTelexComplicatedC_OW_m) {
         TestValidWord(L"c\x1a1m", L"c[m");
-    }
-
-    TEST_METHOD (TestTelexComplicatedC_OW_ms) {
         TestValidWord(L"c\x1edbm", L"c[ms");
-    }
-
-    TEST_METHOD (TestTelexComplicatedWng) {
         TestValidWord(L"\x1b0ng", L"wng");
-    }
-
-    TEST_METHOD (TestTelexComplicatedWngs) {
         TestValidWord(L"\x1ee9ng", L"wngs");
-    }
-
-    TEST_METHOD (TestTelexComplicatedUwng) {
         TestValidWord(L"\x1b0ng", L"uwng");
-    }
-
-    TEST_METHOD (TestTelexComplicatedHwng) {
         TestValidWord(L"h\x1b0ng", L"hwng");
-    }
-
-    TEST_METHOD (TestTelexComplicatedHuwng) {
         TestValidWord(L"h\x1b0ng", L"huwng");
-    }
-
-    TEST_METHOD (TestTelexComplicatedCowm) {
         TestValidWord(L"\x1a1m", L"owm");
-    }
-
-    TEST_METHOD (TestTelexComplicatedHuwowng) {
         TestValidWord(L"h\x1b0\x1a1ng", L"huwowng");
-    }
-
-    TEST_METHOD (TestTelexComplicatedHuowng) {
         TestValidWord(L"h\x1b0\x1a1ng", L"huowng");
-    }
-
-    TEST_METHOD (TestTelexComplicatedH_UW_OW_ng_upper) {
         TestValidWord(L"H\x1af\x1a0NG", L"H}{NG");
     }
-};
+
+    SECTION("TestTelexComplicatedBackspaceBracket") {
+        engine->Reset();
+        if (FeedWord(*engine, L"[f[za") == TelexStates::Valid) {
+            AssertTelexStatesEqual(TelexStates::Valid, engine->Backspace());
+        }
+    }
+}
 
 } // namespace UnitTests
 } // namespace VietType

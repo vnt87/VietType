@@ -35,11 +35,13 @@ public:
 public:
     // only call when copying from another EnumDisplayAttributeInfo
     HRESULT Initialize(_In_ const info_vector_type& items, _In_ info_vector_type::size_type index);
-    // dummy method
     HRESULT Uninitialize();
+    void FinalRelease() {
+        Uninitialize();
+    }
 
     void AddAttribute(_In_ ITfDisplayAttributeInfo* item);
-    _Ret_valid_ ITfDisplayAttributeInfo* GetAttribute(_In_ info_vector_type::size_type index);
+    _Ret_maybenull_ ITfDisplayAttributeInfo* GetAttribute(_In_ info_vector_type::size_type index);
     _Check_return_ HRESULT FindAttributeByGuid(_In_ const GUID& guid, _COM_Outptr_ ITfDisplayAttributeInfo** info);
 
 private:

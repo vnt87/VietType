@@ -38,11 +38,11 @@ enum ResposTransitions {
     // transitions to Invalid:
 
     // removed by backspace (e.g. excessive tones), valid within Backspace only
-    ResposExpunged = 0x40000000,
+    ResposExpunged = 0x80000000,
     // caused transition to Invalid through double key
-    ResposDoubleUndo = 0x20000000,
+    ResposDoubleUndo = 0x40000000,
     // caused transition to Invalid
-    ResposInvalidate = 0x10000000,
+    ResposInvalidate = 0x20000000,
 
     // transitions findable in valid words:
 
@@ -95,13 +95,51 @@ constexpr CharTypes operator&(CharTypes lhs, CharTypes rhs) {
     return static_cast<CharTypes>(static_cast<unsigned int>(lhs) & static_cast<unsigned int>(rhs));
 }
 
+enum class TypingFlags : unsigned long long {
+    Zero = 0,
+    IsTelex = 0x1,
+    NoAutocorrectLeadingW = 0x2,
+    // legacy 1+
+    NoAutocorrectLeadingEmptyW = 0x10, // telex only
+    OptimizeEnDictionary = 0x20,
+    Level1 = OptimizeEnDictionary,
+    Level1Telex = Level1 | IsTelex | NoAutocorrectLeadingEmptyW,
+    // legacy 2+
+    OptimizeEnDictionary2 = 0x100,
+    NoAutocorrectTrailingHWithoutTone = 0x200,
+    NoAutocorrectTrailingG = 0x400,
+    Level2 = Level1 | OptimizeEnDictionary2 | NoAutocorrectTrailingHWithoutTone | NoAutocorrectTrailingG,
+    Level2Telex = Level2 | Level1Telex,
+    // legacy 3+
+    InvalidateOnVowelPostTone = 0x1000,
+    InvalidateDoubleTone = 0x2000,
+    Level3 = Level2 | InvalidateOnVowelPostTone | InvalidateDoubleTone,
+    Level3Telex = Level3 | Level2Telex,
+};
+
+constexpr TypingFlags operator|(TypingFlags lhs, TypingFlags rhs) {
+    return static_cast<TypingFlags>(static_cast<unsigned long long>(lhs) | static_cast<unsigned long long>(rhs));
+}
+
+constexpr TypingFlags operator&(TypingFlags lhs, TypingFlags rhs) {
+    return static_cast<TypingFlags>(static_cast<unsigned long long>(lhs) & static_cast<unsigned long long>(rhs));
+}
+
+constexpr TypingFlags operator~(TypingFlags val) {
+    return static_cast<TypingFlags>(~static_cast<unsigned long long>(val));
+}
+
+constexpr size_t NumOptimizationLevels = 8;
+
+using TransitionV = std::pair<std::wstring_view, int>;
+
 struct TypingStyle {
     CharTypes chartypes[128];
-    ArrayMap<std::wstring_view, std::wstring_view, true> transitions;
+    ArrayMap<std::wstring_view, TransitionV, true> transitions;
     ArrayMap<wchar_t, std::wstring_view, true> backconversions;
     const std::wstring_view charlist;
+    TypingFlags flags[NumOptimizationLevels];
     unsigned long max_optimize;
-    bool is_telex;
 };
 
 class TelexEngine : public ITelexEngine {
@@ -121,7 +159,6 @@ public:
     TelexStates PushChar(wchar_t c) override;
     TelexStates Backspace() override;
     TelexStates Commit() override;
-    TelexStates ForceCommit() override;
     TelexStates Cancel() override;
     TelexStates Backconvert(const std::wstring& s) override;
 
@@ -140,7 +177,7 @@ public:
     constexpr Tones GetTone() const {
         return _t;
     }
-    constexpr const std::vector<int>& GetRespos() const {
+    constexpr const std::vector<unsigned int>& GetRespos() const {
         return _respos;
     }
     constexpr bool IsBackconverted() const {
@@ -151,9 +188,11 @@ public:
     }
 
     bool CheckInvariants() const;
+    bool CheckInvariantsBackspace(TelexStates prevState) const;
 
 private:
     struct TelexConfig _config;
+    TypingFlags _cachedFlags;
 
     TelexStates _state = TelexStates::Valid;
 
@@ -162,7 +201,7 @@ private:
     std::wstring _v;
     std::wstring _c2;
     Tones _t = Tones::Z;
-    int _toneCount = 0;
+    unsigned int _toneCount = 0;
     // don't use bool vector since that's special cased in the STL
     /// <summary>
     /// only use when valid;
@@ -171,24 +210,28 @@ private:
     std::vector<int> _cases;
     /// <summary>
     /// for each character in the _keyBuffer, record which output character it's responsible for,
-    /// e.g. 'đuống' (dduoongs) _respos = 00122342 (T = tone, C = transition _c1, V = transition _v)
+    /// e.g. 'đuống' (dduoongs) _respos = 00122340 (T = tone, C = transition _c1, V = transition _v)
     ///                                    C  V  T
-    /// note that respos position masks are only valid if state is Valid
+    /// notes:
+    /// - respos position masks are only valid if state is Valid
+    /// - 0 is a valid placeholder for respos position (backspacing the last character will reset the engine state
+    /// anyway)
+    /// - tones use a respos value of 0 since they're committed in a separate phase
     /// </summary>
-    std::vector<int> _respos;
-    int _respos_current = 0;
+    std::vector<unsigned int> _respos;
+    unsigned int _respos_current = 0;
     bool _backconverted = false;
     bool _autocorrected = false;
 
 private:
-    bool CheckInvariantsBackspace(TelexStates prevState) const;
-
-    template <typename T>
-    bool TransitionV(const T& source, bool w_mode = false) {
+    template <bool sorted>
+    _Success_(return) bool TransitionV(
+        const ArrayMap<std::wstring_view, TransitionV, sorted>& source, _Out_ int& offset, bool w_mode = false) {
         auto it = source.find(_v);
         if (it != source.end() &&
-            (!w_mode || ((_v != it->second || _c2.empty()) && !(_respos.back() & ResposTransitionW)))) {
-            _v = it->second;
+            (!w_mode || ((_v != it->second.first || _c2.empty()) && !(_respos.back() & ResposTransitionW)))) {
+            _v = it->second.first;
+            offset = it->second.second;
             return true;
         } else {
             return false;
@@ -196,17 +239,16 @@ private:
     }
 
     const TypingStyle* GetTypingStyle() const;
-    unsigned long GetOptimizeLevel() const {
-        return std::min(GetTypingStyle()->max_optimize, _config.optimize_multilang);
+    bool IsTypingStyle(TypingFlags flag) const {
+        return static_cast<unsigned long long>(_cachedFlags & flag);
     }
     CharTypes ClassifyCharacter(_In_ wchar_t lc) const;
     void Invalidate();
     void InvalidateAndPopBack(wchar_t c);
     std::optional<std::pair<std::wstring_view, VInfo>> FindTable() const;
     bool GetTonePos(_In_ bool predict, _Out_ VInfo* vinfo) const;
-    void ReapplyTone();
     bool HasValidRespos() const;
-    void FeedNewResultChar(std::wstring& target, wchar_t c, bool ccase, int respos_flags = 0);
+    void FeedNewResultChar(std::wstring& target, wchar_t c, bool ccase, unsigned int respos_flags = 0);
     TelexStates DoOptimizeAndAutocorrect();
 };
 

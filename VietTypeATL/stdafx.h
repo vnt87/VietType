@@ -7,6 +7,8 @@
 
 #pragma once
 
+// IWYU pragma: begin_exports
+
 #ifndef STRICT
 #define STRICT
 #endif
@@ -38,9 +40,13 @@
 #include <iterator>
 #include <optional>
 #include <string>
+#include <map>
 
 #include <strsafe.h>
 #include <msctf.h>
 #include <InputScope.h>
+#include <ctffunc.h>
 #include <ShlObj_core.h>
 #include <shellapi.h>
+
+// IWYU pragma: end_exports

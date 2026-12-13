@@ -5,19 +5,19 @@ on:
     branches:
       - master
     paths-ignore:
-      - 'TestLib/**'
-      - 'VietTypeUnitTests/**'
+      - "TestLib/**"
+      - "VietTypeUnitTests/**"
       # unconditional
-      - 'TfDumper/**'
-      - 'WordLister/**'
-      - 'data/**'
-      - 'docs/**'
+      - "TfDumper/**"
+      - "WordLister/**"
+      - "data/**"
+      - "docs/**"
   pull_request:
     branches:
       - master
-  release:
-    types: [published]
   workflow_dispatch:
+
+permissions: {}
 
 env:
   SOLUTION_FILE_PATH: .
@@ -27,10 +27,12 @@ jobs:
     runs-on: windows-latest
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
 
       - name: Add MSBuild to PATH
-        uses: microsoft/setup-msbuild@v2
+        uses: microsoft/setup-msbuild@30375c66a4eea26614e0d39710365f22f8b0af57 # v3
 
       - name: Restore Win32
         run: msbuild -m -target:Restore -p:Configuration=Release -p:Platform=Win32 .
@@ -58,7 +60,7 @@ jobs:
 
       - name: Upload a Build Artifact
         id: upload
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           path: VietTypeSetup/bin/
           name: VietType
@@ -77,12 +79,11 @@ jobs:
       subject-digest: sha256:${{ steps.upload.outputs.artifact-digest }}
 
   attest:
-    if: ${{ github.event_name == 'release' && github.event.action == 'published' }}
+    if: ${{ github.event_name == 'workflow_dispatch' }}
     needs: [build]
-    uses: dinhngtu/github-workflows/.github/workflows/attest.yml@af4b127febded0600cafa4f5935f99a24e267a8c
+    uses: dinhngtu/github-workflows/.github/workflows/attest.yml@f10ce70ad81acc4b9196bbda4617e799ffec1892
     permissions:
       id-token: write
-      contents: read
       attestations: write
     with:
       subject-name: ${{ needs.build.outputs.subject-name }}

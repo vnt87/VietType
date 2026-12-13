@@ -1,63 +1,112 @@
 // SPDX-FileCopyrightText: Copyright (c) 2018 Dinh Ngoc Tu
 // SPDX-License-Identifier: GPL-3.0-only
 
+#include "stdafx.h"
 #include "VirtualDocument.h"
+#include "Context.h"
 
 namespace VietType {
 namespace VirtualDocument {
 
-static _Check_return_ HRESULT GetVirtualDocumentMgr(_In_ ITfDocumentMgr* dim, _COM_Outptr_ ITfDocumentMgr** pdim) {
+static _Check_return_ HRESULT
+GetVirtualDocumentMgr(_In_ ITfDocumentMgr* dim, _COM_Outptr_result_maybenull_ ITfDocumentMgr** virtualDim) {
     HRESULT hr;
+
+    *virtualDim = nullptr;
 
     CComPtr<ITfCompartmentMgr> tcMgr;
     hr = dim->QueryInterface(&tcMgr);
-    HRESULT_CHECK_RETURN_OUTPTR(hr, pdim, L"dim->QueryInterface failed");
+    HRESULT_CHECK_RETURN_OUTPTR(hr, virtualDim, L"dim->QueryInterface failed");
 
     CComPtr<ITfCompartment> transitoryCompartment;
     hr = tcMgr->GetCompartment(GUID_COMPARTMENT_TRANSITORYEXTENSION_PARENT, &transitoryCompartment);
-    HRESULT_CHECK_RETURN_OUTPTR(hr, pdim, L"tcMgr->GetCompartment failed");
+    // no parent, might be Chromium?
+    if (FAILED(hr)) {
+        *virtualDim = nullptr;
+        return S_FALSE;
+    }
 
     CComVariant v;
     hr = transitoryCompartment->GetValue(&v);
-    HRESULT_CHECK_RETURN_OUTPTR(hr, pdim, L"transitoryCompartment->GetValue failed");
+    HRESULT_CHECK_RETURN_OUTPTR(hr, virtualDim, L"transitoryCompartment->GetValue failed");
     if (v.vt != VT_UNKNOWN || !v.punkVal) {
-        *pdim = nullptr;
-        return E_NOINTERFACE;
+        *virtualDim = nullptr;
+        return S_FALSE;
     }
 
-    hr = v.punkVal->QueryInterface(pdim);
-    return hr;
+    hr = v.punkVal->QueryInterface(virtualDim);
+    HRESULT_CHECK_RETURN_OUTPTR(hr, virtualDim, L"punkVal->QueryInterface failed");
+    return S_OK;
 }
 
-_Check_return_ HRESULT GetVirtualDocumentContext(_In_ ITfContext* context, _COM_Outptr_ ITfContext** pContext) {
+static _Check_return_ HRESULT GetVirtualDocumentContext(
+    _In_ ITfContext* context, _In_ ITfDocumentMgr* dim, _COM_Outptr_result_maybenull_ ITfContext** pContext) {
     HRESULT hr;
 
-    TF_STATUS st;
-    hr = context->GetStatus(&st);
-    HRESULT_CHECK_RETURN_OUTPTR(hr, pContext, L"context->GetStatus failed");
+    *pContext = nullptr;
 
-    if (!(st.dwStaticFlags & TF_SS_TRANSITORY)) {
-        *pContext = nullptr;
-        return E_NOINTERFACE;
+    CComPtr<ITfDocumentMgr> virtualDim;
+    hr = GetVirtualDocumentMgr(dim, &virtualDim);
+    HRESULT_CHECK_RETURN_OUTPTR(hr, pContext, L"GetVirtualDocumentMgr failed");
+
+    if (!virtualDim) {
+        return S_OK;
     }
 
-    CComPtr<ITfDocumentMgr> dim;
-    hr = context->GetDocumentMgr(&dim);
-    HRESULT_CHECK_RETURN_OUTPTR(hr, pContext, L"GetTransitoryParentDocumentMgr failed");
-
-    if (!dim) {
-        *pContext = nullptr;
-        return E_NOINTERFACE;
-    }
-
-    CComPtr<ITfDocumentMgr> pdim;
-    hr = GetVirtualDocumentMgr(dim, &pdim);
-    HRESULT_CHECK_RETURN_OUTPTR(hr, pContext, L"GetTransitoryParentDocumentMgr failed");
-
-    hr = pdim->GetTop(pContext);
-    HRESULT_CHECK_RETURN_OUTPTR(hr, pContext, L"pdim->GetTop failed");
+    hr = virtualDim->GetTop(pContext);
+    HRESULT_CHECK_RETURN_OUTPTR(hr, pContext, L"virtualDim->GetTop failed");
 
     return S_OK;
+}
+
+_Check_return_ HRESULT GetFullContext(
+    _In_ Context* context,
+    _In_ TfClientId clientId,
+    _COM_Outptr_ ITfContext** fullContext,
+    _Out_ FullContextType* contextType) {
+    HRESULT hr;
+
+    *fullContext = nullptr;
+
+    CComPtr<ITfDocumentMgr> dim;
+    hr = context->GetContext()->GetDocumentMgr(&dim);
+    HRESULT_CHECK_RETURN_OUTPTR(hr, fullContext, L"context->GetDocumentMgr failed");
+    if (!dim) {
+        return E_NOINTERFACE;
+    }
+
+    if (!context->IsTransitory()) {
+        *fullContext = context->GetContext();
+        (*fullContext)->AddRef();
+        *contextType = FullContextType::Original;
+        return S_OK;
+    }
+
+    hr = VirtualDocument::GetVirtualDocumentContext(context->GetContext(), dim, fullContext);
+    HRESULT_CHECK_RETURN_OUTPTR(hr, fullContext, L"VirtualDocument::GetVirtualDocumentContext failed");
+    if (*fullContext) {
+        TF_STATUS st;
+        hr = (*fullContext)->GetStatus(&st);
+        HRESULT_CHECK_RETURN_OUTPTR(hr, fullContext, L"fullContext->GetStatus failed");
+        if (st.dwStaticFlags & TF_SS_TRANSITORY) {
+            // full context unexpectedly transitory
+            (*fullContext)->Release();
+            *fullContext = nullptr;
+            return E_FAIL;
+        } else {
+            *contextType = FullContextType::Transitory;
+            return S_OK;
+        }
+    } else {
+        if (context->IsCuas()) {
+            return E_NOTIMPL;
+        } else {
+            *fullContext = context->GetContext();
+            (*fullContext)->AddRef();
+            *contextType = FullContextType::Chromium;
+            return S_OK;
+        }
+    }
 }
 
 } // namespace VirtualDocument

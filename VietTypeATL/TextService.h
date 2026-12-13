@@ -7,24 +7,16 @@
 
 #include "Common.h"
 
-#if defined(_WIN32_WCE) && !defined(_CE_DCOM) && !defined(_CE_ALLOW_SINGLE_THREADED_OBJECTS_IN_MTA)
-#error                                                                                                                 \
-    "Single-threaded COM objects are not properly supported on Windows CE platform, such as the Windows Mobile platforms that do not include full DCOM support. Define _CE_ALLOW_SINGLE_THREADED_OBJECTS_IN_MTA to force ATL to support creating single-thread COM object's and allow use of it's single-threaded COM object implementations. The threading model in your rgs file was set to 'Free' as that is the only threading model supported in non DCOM Windows CE platforms."
-#endif
-
-using namespace ATL;
-
 namespace VietType {
 
 namespace Telex {
 class ITelexEngine;
 }
 
-class ThreadMgrEventSink;
-class KeyEventSink;
-class CompositionManager;
-class EngineController;
 class EnumDisplayAttributeInfo;
+class EngineSettingsController;
+class CompartmentNotifier;
+class ContextManager;
 
 class ATL_NO_VTABLE TextService : public CComObjectRootEx<CComSingleThreadModel>,
                                   public CComCoClass<TextService, &VietType::Globals::CLSID_TextService>,
@@ -56,21 +48,16 @@ public:
     virtual STDMETHODIMP GetDisplayAttributeInfo(
         __RPC__in REFGUID guid, __RPC__deref_out_opt ITfDisplayAttributeInfo** ppInfo) override;
 
+    HRESULT InitializeDisplayAttributes(_In_ ITfThreadMgr* ptim, _In_ TfClientId tid);
+    HRESULT UpdateDisplayAttributes(_COM_Outptr_opt_ ITfDisplayAttributeInfo** ppInfo);
+
 private:
     CComPtr<ITfThreadMgr> _threadMgr;
-    TfClientId _clientId = TF_CLIENTID_NULL;
-    DWORD _activateFlags = 0;
-
-    std::unique_ptr<Telex::ITelexEngine> _engine;
-
-    CComPtr<EngineController> _engineController;
-
     CComPtr<VietType::EnumDisplayAttributeInfo> _attributeStore;
-
-    CComPtr<CompositionManager> _compositionManager;
-
-    CComPtr<KeyEventSink> _keyEventSink;
-    CComPtr<ThreadMgrEventSink> _threadMgrEventSink;
+    CComPtr<EngineSettingsController> _settings;
+    CComPtr<CompartmentNotifier> _systemNotify;
+    TfGuidAtom _displayAtom = TF_INVALID_GUIDATOM;
+    CComPtr<ContextManager> _contextManager;
 };
 OBJECT_ENTRY_AUTO(VietType::Globals::CLSID_TextService, TextService)
 

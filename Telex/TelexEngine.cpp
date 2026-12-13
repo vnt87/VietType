@@ -4,7 +4,7 @@
 #include <utility>
 #include <cassert>
 #include <stdexcept>
-#include <intrin.h>
+#include <bit>
 #include "TelexMaps.h"
 #include "TelexEngine.h"
 #include "TelexData.h"
@@ -113,9 +113,8 @@ static void ApplyCases(_In_ std::wstring& str, _In_ const std::vector<int>& case
 
 static inline Tones GetCharTone(_In_ CharTypes cat) {
     assert(IS(cat, CharTypes::Tone));
-    unsigned long bit;
-    [[maybe_unused]] auto flag = _BitScanForward(&bit, (static_cast<unsigned int>(cat) >> 16));
-    assert(flag && bit < 6);
+    auto bit = std::countr_zero(static_cast<unsigned int>(cat) >> 16);
+    assert(bit < 6);
     return static_cast<Tones>(bit);
 }
 
@@ -189,31 +188,11 @@ bool TelexEngine::GetTonePos(_In_ bool predict, _Out_ VInfo* vinfo) const {
     return found.has_value();
 }
 
-void TelexEngine::ReapplyTone() {
-    _toneCount++;
-    int found = -1;
-    for (int i = static_cast<int>(_respos.size() - 1); i >= 0; i--) {
-        if (_respos[i] & ResposTone) {
-            found = i;
-            break;
-        }
-    }
-    if (found >= 0) {
-        _respos.push_back(found | ResposTone);
-    } else {
-        VInfo vinfo;
-        if (GetTonePos(false, &vinfo))
-            _respos.push_back(static_cast<int>(_c1.size() + vinfo.tonepos) | ResposTone);
-        else
-            _respos.push_back(static_cast<int>(_c1.size() + _v.size() - 1) | ResposTone);
-    }
-}
-
 bool TelexEngine::HasValidRespos() const {
     return std::any_of(_respos.begin(), _respos.end(), [](auto rp) { return rp & ResposValidMask; });
 }
 
-void TelexEngine::FeedNewResultChar(std::wstring& target, wchar_t c, bool ccase, int respos_flags) {
+void TelexEngine::FeedNewResultChar(std::wstring& target, wchar_t c, bool ccase, unsigned int respos_flags) {
     target.push_back(c);
     _cases.push_back(ccase);
     _respos.push_back(_respos_current++ | respos_flags);
@@ -229,13 +208,13 @@ TelexEngine::TelexEngine(const TelexConfig& config) {
     if (config.typing_style >= TypingStyles::Max) {
         throw std::invalid_argument("invalid typing style");
     }
-    _config = config;
     _keyBuffer.reserve(MaxLength);
     _c1.reserve(MaxLength);
     _v.reserve(MaxLength);
     _c2.reserve(MaxLength);
     _cases.reserve(MaxLength);
     _respos.reserve(MaxLength);
+    SetConfig(config);
     Reset();
 }
 
@@ -249,6 +228,8 @@ void TelexEngine::SetConfig(const TelexConfig& config) {
     }
     auto last = _config.typing_style;
     _config = config;
+    auto optimizeLevel = std::min(GetTypingStyle()->max_optimize, _config.optimize_multilang);
+    _cachedFlags = GetTypingStyle()->flags[optimizeLevel];
     if (last != config.typing_style) {
         Reset();
     }
@@ -310,10 +291,19 @@ TelexStates TelexEngine::PushChar(wchar_t corig) {
         _c1 = L"\x111";
         _respos.push_back(0 | ResposTransitionC1);
 
-    } else if (_c1 == L"\x111" && IS(cat, CharTypes::Dd)) {
-        // only used for 'dd'
+    } else if (
+        _config.allow_abbreviations && !_c1.empty() && _c1.back() == L'd' && IS(cat, CharTypes::Dd) && _v.empty() &&
+        _c2.empty()) {
+        // special exception for "QĐ" and the like
+        _c1.back() = L'\x111';
+        _respos.push_back(static_cast<unsigned int>(_c1.size() - 1) | ResposTransitionC1);
+
+    } else if (!_c1.empty() && _c1.back() == L'\x111' && IS(cat, CharTypes::Dd)) {
         // relaxed constraint: _v.empty()
         InvalidateAndPopBack(c);
+
+    } else if (_config.allow_abbreviations && _c1 != L"gi" && _v.empty() && IS(cat, CharTypes::ConsoC1)) {
+        FeedNewResultChar(_c1, c, ccase);
 
     } else if (_v.empty() && _c2.empty() && _c1 != L"gi" && IS(cat, CharTypes::ConsoContinue)) {
         FeedNewResultChar(_c1, c, ccase);
@@ -334,13 +324,14 @@ TelexStates TelexEngine::PushChar(wchar_t corig) {
         // relaxed vowel position constraint: _c2.empty()
         _v.push_back(c);
         auto before = _v.size();
+        int offset = 0;
         // HACK: single special case for "khongoo"
         // note that _v here is post-append but pre-transition
-        if (!_c2.empty() && GetTypingStyle()->is_telex && c == L'o' && _v == L"\xf4o") {
+        if (!_c2.empty() && IsTypingStyle(TypingFlags::IsTelex) && c == L'o' && _v == L"\xf4o") {
             Invalidate();
-        } else if (TransitionV(GetTypingStyle()->transitions)) {
+        } else if (TransitionV(GetTypingStyle()->transitions, offset)) {
             auto after = _v.size();
-            if (GetOptimizeLevel() >= 3 && _toneCount) {
+            if (IsTypingStyle(TypingFlags::InvalidateOnVowelPostTone) && _toneCount) {
                 Invalidate();
             } else if (
                 _keyBuffer.size() > 1 && _respos.back() & ResposTransitionV && c == ToLower(_keyBuffer.rbegin()[1])) {
@@ -349,7 +340,7 @@ TelexStates TelexEngine::PushChar(wchar_t corig) {
             } else if (after < before) {
                 // make sure transitions will only consume the typed character in this case
                 assert(after == before - 1);
-                _respos.push_back(static_cast<int>(_c1.size() + _v.size() - 1) | ResposTransitionV);
+                _respos.push_back(static_cast<unsigned int>(_c1.size() + offset) | ResposTransitionV);
             } else if (after == before) {
                 // in case of 'uơi' -> 'ươi', the transition char itself is a normal character
                 // so it must be recorded as such rather than just a transition
@@ -381,25 +372,26 @@ TelexStates TelexEngine::PushChar(wchar_t corig) {
             FeedNewResultChar(_v, L'\x1b0', ccase);
         } else if (!_v.empty()) {
             bool vw_transitioned = false;
+            int offset = 0;
             if (IS(cat, CharTypes::W)) {
-                vw_transitioned = TransitionV(_c1 == L"q" ? transitions_w_q : transitions_w, true);
+                vw_transitioned = TransitionV(_c1 == L"q" ? transitions_w_q : transitions_w, offset, true);
             }
             if (!vw_transitioned && IS(cat, CharTypes::WA)) {
                 // with the dual-action "w" in telex, CharTypes::W takes priority
-                vw_transitioned = TransitionV(_c1 == L"q" ? transitions_wa_q : transitions_wa, true);
+                vw_transitioned = TransitionV(_c1 == L"q" ? transitions_wa_q : transitions_wa, offset, true);
             }
             if (vw_transitioned) {
                 if (!_c2.empty()) {
-                    TransitionV(_c1 == L"q" ? transitions_wv_c2_q : transitions_wv_c2);
+                    TransitionV(_c1 == L"q" ? transitions_wv_c2_q : transitions_wv_c2, offset);
                 }
-                _respos.push_back(static_cast<int>(_c1.size() + _v.size() - 1) | ResposTransitionW);
+                _respos.push_back(static_cast<unsigned int>(_c1.size() + offset) | ResposTransitionW);
             } else {
                 InvalidateAndPopBack(c);
             }
             // 'w' always keeps V size constant, don't push case
         } else if (
-            GetTypingStyle()->is_telex && _config.autocorrect && !_toneCount &&
-            (!_c1.empty() || GetOptimizeLevel() == 0)) {
+            !IsTypingStyle(TypingFlags::NoAutocorrectLeadingW) && _config.autocorrect && !_toneCount &&
+            (!_c1.empty() || !IsTypingStyle(TypingFlags::NoAutocorrectLeadingEmptyW))) {
             // at >=1 optimization, autocorrecting "nwuocs" is desirable but "wuocs" not
             FeedNewResultChar(_v, c, ccase, ResposAutocorrect);
         } else {
@@ -410,11 +402,12 @@ TelexStates TelexEngine::PushChar(wchar_t corig) {
         // tones
         auto newtone = GetCharTone(cat);
         if (newtone != _t) {
-            if (GetOptimizeLevel() >= 3 && _toneCount) {
+            if (IsTypingStyle(TypingFlags::InvalidateDoubleTone) && _toneCount) {
                 Invalidate();
             } else {
                 _t = newtone;
-                ReapplyTone();
+                _toneCount++;
+                _respos.push_back(ResposTone);
             }
         } else {
             InvalidateAndPopBack(c);
@@ -423,6 +416,7 @@ TelexStates TelexEngine::PushChar(wchar_t corig) {
     } else if ((_c1 == L"gi" || _c1 == L"\x111" || !_v.empty()) && _c2.empty() && IS(cat, CharTypes::ConsoC2)) {
         // word-ending consonants (cnpt)
         bool success = true;
+        int offset = 0;
         // special teencode exception
         if (_c1 != L"\x111" && _t != Tones::Z && _t != Tones::S && _t != Tones::J) {
             wchar_t tmpc2[2] = {c, 0};
@@ -433,7 +427,7 @@ TelexStates TelexEngine::PushChar(wchar_t corig) {
                 success = false;
         }
         if (success) {
-            TransitionV(_c1 == L"q" ? transitions_wv_c2_q : transitions_wv_c2);
+            TransitionV(_c1 == L"q" ? transitions_wv_c2_q : transitions_wv_c2, offset);
             FeedNewResultChar(_c2, c, ccase);
         } else {
             Invalidate();
@@ -445,8 +439,9 @@ TelexStates TelexEngine::PushChar(wchar_t corig) {
 
     } else if ((_c1 == L"gi" || !_v.empty()) && IS(cat, CharTypes::Conso)) {
         // special case for delaying the invalidation of invalid c2 until commit
+        int offset = 0;
         if (_c2.empty()) {
-            TransitionV(_c1 == L"q" ? transitions_wv_c2_q : transitions_wv_c2);
+            TransitionV(_c1 == L"q" ? transitions_wv_c2_q : transitions_wv_c2, offset);
         }
         FeedNewResultChar(_c2, c, ccase);
 
@@ -465,7 +460,7 @@ TelexStates TelexEngine::Backspace() {
 
     [[maybe_unused]] auto prevState = _state;
     std::wstring buf(_keyBuffer);
-    std::vector<int> rp(_respos);
+    std::vector<unsigned int> rp(_respos);
 
     if (_state == TelexStates::BackconvertFailed) {
         _keyBuffer.pop_back();
@@ -515,23 +510,20 @@ TelexStates TelexEngine::Backspace() {
     rp = _respos;
     bool oldBackconverted = _backconverted;
 
-    auto toDelete = static_cast<int>(_c1.size() + _v.size() + _c2.size()) - 1;
+    auto toDelete = static_cast<unsigned int>(_c1.size() + _v.size() + _c2.size()) - 1;
+    auto toneWasReset = _c1.size() + vinfo.tonepos >= toDelete;
 
     Reset();
 
-    // ensure only one key in the _keyBuffer is Tone
-    int lastTone = -1;
-    for (size_t i = 0; i < buf.size(); i++) {
-        if (rp[i] & ResposTone) {
-            lastTone = static_cast<int>(i);
-            rp[i] = (rp[i] & ResposMask) | ResposExpunged;
-        }
-    }
-    if (lastTone >= 0) {
-        rp[lastTone] = (rp[lastTone] & ResposMask) | ResposTone;
+    // scan word for respos that should be expunged
+    // attention that Reset() is already called
+
+    if (toneWasReset) {
+        for (size_t i = 0; i < buf.size(); i++)
+            if (rp[i] & ResposTone)
+                rp[i] = (rp[i] & ResposMask) | ResposExpunged;
     }
 
-    // scan word for respos that should be expunged
     for (size_t i = 0; i < buf.size(); i++) {
         if (rp[i] & ResposDoubleUndo && (rp[i] & ResposMask) >= toDelete) {
             assert(i > 0);
@@ -556,7 +548,7 @@ TelexStates TelexEngine::DoOptimizeAndAutocorrect() {
     // precondition
     assert(_state == TelexStates::Valid);
 
-    if (GetOptimizeLevel() >= 1) {
+    if (IsTypingStyle(TypingFlags::OptimizeEnDictionary)) {
         std::wstring wordBuffer = _keyBuffer;
         for (auto& c : wordBuffer) {
             c = ToLower(c);
@@ -571,7 +563,7 @@ TelexStates TelexEngine::DoOptimizeAndAutocorrect() {
             assert(CheckInvariants());
             return _state;
         }
-        if (GetOptimizeLevel() >= 2 && wlist_en_2.find(wordBuffer) != wlist_en_2.end()) {
+        if (IsTypingStyle(TypingFlags::OptimizeEnDictionary2) && wlist_en_2.find(wordBuffer) != wlist_en_2.end()) {
             _state = TelexStates::CommittedInvalid;
             assert(CheckInvariants());
             return _state;
@@ -581,7 +573,7 @@ TelexStates TelexEngine::DoOptimizeAndAutocorrect() {
     if (_config.autocorrect && !_backconverted && _toneCount < 2) {
         // fixing respos might not be necessary here but fixing cases is
         // HACK
-        if (GetTypingStyle()->is_telex) {
+        if (IsTypingStyle(TypingFlags::IsTelex)) {
             if (_v == L"wu") {
                 _v = L"\x1b0u";
                 _autocorrected = true;
@@ -608,7 +600,7 @@ TelexStates TelexEngine::DoOptimizeAndAutocorrect() {
                 _c2 = L"ch";
                 _cases.push_back(_cases[_c1.length() + _v.length()]);
                 _autocorrected = true;
-            } else if (GetOptimizeLevel() <= 1 || HasValidRespos()) {
+            } else if (!IsTypingStyle(TypingFlags::NoAutocorrectTrailingHWithoutTone) || HasValidRespos()) {
                 _c2 = L"nh";
                 _cases.push_back(_cases[_c1.length() + _v.length()]);
                 _autocorrected = true;
@@ -618,7 +610,7 @@ TelexStates TelexEngine::DoOptimizeAndAutocorrect() {
             if (_c2 == L"gn") {
                 _c2 = L"ng";
                 _autocorrected = true;
-            } else if (GetOptimizeLevel() <= 1 && _c2 == L"g") {
+            } else if (!IsTypingStyle(TypingFlags::NoAutocorrectTrailingG) && _c2 == L"g") {
                 _c2 = L"ng";
                 _cases.push_back(_cases.back());
                 _autocorrected = true;
@@ -641,6 +633,12 @@ TelexStates TelexEngine::Commit() {
     }
 
     if (_keyBuffer.empty()) {
+        _state = TelexStates::Committed;
+        return _state;
+    }
+
+    if (_state == TelexStates::Valid && _v.empty() && _c2.empty() && _config.allow_abbreviations &&
+        std::any_of(_respos.begin(), _respos.end(), [](auto x) { return x & ResposTransitionC1; })) {
         _state = TelexStates::Committed;
         return _state;
     }
@@ -703,36 +701,6 @@ TelexStates TelexEngine::Commit() {
     return _state;
 }
 
-TelexStates TelexEngine::ForceCommit() {
-    if (_state == TelexStates::Committed || _state == TelexStates::CommittedInvalid ||
-        _state == TelexStates::BackconvertFailed) {
-        return _state;
-    }
-
-    if (_state == TelexStates::Invalid) {
-        _state = TelexStates::CommittedInvalid;
-        return _state;
-    }
-
-    if (_keyBuffer.empty()) {
-        _state = TelexStates::Committed;
-        return _state;
-    }
-
-    VInfo vinfo;
-    auto found = GetTonePos(false, &vinfo);
-    if (!found) {
-        _state = TelexStates::CommittedInvalid;
-        assert(CheckInvariants());
-        return _state;
-    }
-    _v[vinfo.tonepos] = TranslateTone(_v[vinfo.tonepos], _t);
-
-    _state = TelexStates::Committed;
-    assert(CheckInvariants());
-    return _state;
-}
-
 TelexStates TelexEngine::Cancel() {
     if (_backconverted && _c1.size() + _v.size() + _c2.size() != _keyBuffer.size()) {
         auto s = Peek();
@@ -753,7 +721,7 @@ TelexStates TelexEngine::Backconvert(const std::wstring& s) {
     bool failed = false;
     for (auto c : s) {
         // for emulating double key outcomes ("xoong")
-        auto double_flag = GetTypingStyle()->is_telex && _c2.empty() && (_v == L"e" || _v == L"o");
+        auto double_flag = IsTypingStyle(TypingFlags::IsTelex) && _c2.empty() && (_v == L"e" || _v == L"o");
         auto clow = ToLower(c);
         auto cat = ClassifyCharacter(clow);
         if (cat != CharTypes::Uncategorized) {

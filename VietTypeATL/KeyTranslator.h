@@ -8,16 +8,30 @@
 
 namespace VietType {
 
-bool IsEditKey(_In_ WPARAM wParam, _In_ LPARAM lParam, _In_reads_(256) const BYTE* keyState);
+enum BackconvertModes : DWORD {
+    BackconvertDisabled = 0,
+    BackconvertOnBackspace = 1,
+    BackconvertOnType = 2,
+};
 
-Telex::TelexStates PushKey(
-    _In_ Telex::ITelexEngine* engine, _In_ WPARAM wParam, _In_ LPARAM lParam, _In_reads_(256) const BYTE* keyState);
+enum class KeyResult {
+    NotEaten,
+    NotEatenEndComposition,
+    BreakingCharacter,
+    Dropped,
+    Character,
+    Backspace,
+    Escape,
+};
 
-bool IsKeyEaten(
+PCWSTR GetKeyResult(KeyResult keyResult);
+
+KeyResult ClassifyKey(
     _In_ Telex::ITelexEngine* engine,
-    _In_ bool isComposing,
     _In_ WPARAM wParam,
     _In_ LPARAM lParam,
-    _In_reads_(256) const BYTE* keyState);
+    _In_reads_(256) const BYTE* keyState,
+    _In_ bool update,
+    _Out_ wchar_t* chr);
 
 } // namespace VietType

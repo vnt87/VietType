@@ -17,6 +17,12 @@
       <UniqueIdentifier>{223edd06-5f22-4d25-b32f-918b9ec2e875}</UniqueIdentifier>
       <SourceControlFiles>False</SourceControlFiles>
     </Filter>
+    <Filter Include="Source Files\Context">
+      <UniqueIdentifier>{4b3909a5-8672-443b-99e1-13af51b062bc}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Source Files\ContextManager">
+      <UniqueIdentifier>{e2d19d46-f0a8-4ba2-b575-b9bae9dc9b20}</UniqueIdentifier>
+    </Filter>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="stdafx.cpp">
@@ -34,25 +40,10 @@
     <ClCompile Include="Globals.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="ThreadMgrEventSink.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="TextEditSink.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="KeyEventSink.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="CompositionManager.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="KeyHandler.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
     <ClCompile Include="Register.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="EngineController.cpp">
+    <ClCompile Include="StatusController.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="LanguageBarButton.cpp">
@@ -70,15 +61,6 @@
     <ClCompile Include="Compartment.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="ContextUtilities.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="EditBlocked.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="EditSurroundingWord.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
     <ClCompile Include="SettingsStore.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -87,6 +69,24 @@
     </ClCompile>
     <ClCompile Include="KeyTranslator.cpp">
       <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Context.cpp">
+      <Filter>Source Files\Context</Filter>
+    </ClCompile>
+    <ClCompile Include="ContextManager.cpp">
+      <Filter>Source Files\ContextManager</Filter>
+    </ClCompile>
+    <ClCompile Include="EditBlocked.cpp">
+      <Filter>Source Files\Context</Filter>
+    </ClCompile>
+    <ClCompile Include="EditSessions.cpp">
+      <Filter>Source Files\Context</Filter>
+    </ClCompile>
+    <ClCompile Include="EditSurroundingWord.cpp">
+      <Filter>Source Files\Context</Filter>
+    </ClCompile>
+    <ClCompile Include="KeyEventSink.cpp">
+      <Filter>Source Files\ContextManager</Filter>
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
@@ -111,37 +111,22 @@
     <ClInclude Include="SinkAdvisor.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="ThreadMgrEventSink.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="TextEditSink.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
     <ClInclude Include="Common.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="KeyEventSink.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="CompositionManager.h">
+    <ClInclude Include="ContextManager.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="EditSession.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="KeyHandler.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="EngineController.h">
+    <ClInclude Include="StatusController.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="LanguageBarButton.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="VirtualDocument.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="EditSessions.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="DisplayAttributes.h">
@@ -151,9 +136,6 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Compartment.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="ContextUtilities.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="ComUtils.h">
@@ -172,6 +154,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="KeyTranslator.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Context.h">
       <Filter>Header Files</Filter>
     </ClInclude>
   </ItemGroup>
